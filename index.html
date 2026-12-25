@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Backtest journal</title>
+<meta name="claude:search" content="A manual trading backtest journal. Tap to log wins and losses in R, then see an equity curve, win rate, profit factor, drawdown and results by setup. Saves in the browser.">
+<style>
+:root{--bg:#000;--card:#161616;--ink:#e8e8e8;--mut:#999;--line:#333;--up:#3fc78f;--dn:#f06a74;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font-size:1.3rem;margin:0}h2{font-size:1rem;margin:22px 0 8px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px;min-width:0;width:100%}
+button{cursor:pointer;touch-action:manipulation}
+input,button{min-height:52px;font-size:16px}
+button:active{filter:brightness(1.4)}
+.g{display:grid;gap:8px;grid-template-columns:1fr 1fr;margin-top:8px}
+.q{gap:12px}.q button{font-size:1.8rem;font-weight:700;min-height:88px;color:#000;border:0;border-radius:14px}
+.w{background:var(--up)!important}.l{background:var(--dn)!important}
+.big{font-size:2.6rem;font-weight:800;margin-top:14px}
+svg{width:100%;height:150px;background:var(--card);border-radius:8px}
+.m{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line)}
+.m div{background:var(--card);padding:8px}.m small{display:block;color:var(--mut)}.m b{font-size:1.15rem}
+.x{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line);white-space:nowrap}
+td button{width:48px;min-height:44px;padding:0}
+textarea{width:100%;height:70px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+</style></head><body><main>
+<h1>Backtest journal</h1>
+<input id="setup" placeholder="Setup name" style="margin-top:8px">
+<div class="g q"><button class="w" data-r="1">+1R</button><button class="l" data-r="-1">−1R</button><button class="w" data-r="2">+2R</button><button class="l" data-r="-2">−2R</button></div>
+<div class="g"><button id="undo">Undo last trade</button><div id="msg" role="status"></div></div>
+<div class="big" id="net"></div>
+<svg id="eq" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Equity curve in R"></svg>
+<h2>Metrics</h2><div class="m" id="met"></div>
+<h2>By setup</h2><div class="x"><table id="set"></table></div>
+<h2>Trades</h2><div class="x"><table id="log"></table></div>
+<h2>Backup</h2>
+<div class="g"><button id="exp">Copy backup</button><button id="imp">Restore from box</button></div>
+<textarea id="box" aria-label="Backup text" placeholder="Backup text appears here. Paste it here to restore."></textarea>
+</main>
+<script>
+const $=id=>document.getElementById(id);let db,T=[];
+const say=t=>$('msg').textContent=t;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const f=n=>(n>0?'+':'')+(+n.toFixed(2));
+function tx(mode,fn){return new Promise((ok,no)=>{if(!db)return ok();const t=db.transaction('t',mode),q=fn(t.objectStore('t'));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
+const fail=()=>say('Could not save. Copy a backup now.');
+function add(r){if(!isFinite(r))return;const t={id:Date.now(),r,setup:$('setup').value.trim()};T.push(t);tx('readwrite',s=>s.put(t)).catch(fail);say('Saved '+f(r)+'R');draw()}
+function del(id){T=T.filter(t=>t.id!==id);tx('readwrite',s=>s.delete(id)).catch(fail);draw()}
+function stats(a){let n=a.length,w=0,l=0,gw=0,gl=0,net=0,peak=0,dd=0,sw=0,sl=0,mw=0,ml=0;const c=[0];for(const {r} of a){net+=r;c.push(net);peak=Math.max(peak,net);dd=Math.max(dd,peak-net);if(r>0){w++;gw+=r;sw++;sl=0}else if(r<0){l++;gl-=r;sl++;sw=0}else sw=sl=0;mw=Math.max(mw,sw);ml=Math.max(ml,sl)}return{n,w,l,gw,gl,net,dd,mw,ml,c,wr:n?w/n*100:0,avg:n?net/n:0}}
+function draw(){const s=stats(T);$('net').textContent=s.n?f(s.net)+'R':'Tap a result to start';$('net').style.color=s.net<0?'var(--dn)':'var(--up)';
+const lo=Math.min(...s.c),hi=Math.max(...s.c),span=hi-lo||1,y=v=>95-(v-lo)/span*90,pts=s.c.map((v,i)=>(i/(s.c.length-1||1)*300)+','+y(v)).join(' ');
+$('eq').innerHTML=`<line x1="0" x2="300" y1="${y(0)}" y2="${y(0)}" stroke="var(--mut)" stroke-dasharray="4"/><polyline points="${pts}" fill="none" stroke="var(--${s.net<0?'dn':'up'})" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+$('met').innerHTML=[['Trades',s.n],['Win rate',s.wr.toFixed(1)+'%'],['Expectancy',f(s.avg)+'R'],['Wins / losses',s.w+' / '+s.l],['Profit factor',s.gl?(s.gw/s.gl).toFixed(2):'–'],['Max drawdown',+s.dd.toFixed(2)+'R'],['Average win',s.w?f(s.gw/s.w)+'R':'–'],['Average loss',s.l?f(-s.gl/s.l)+'R':'–'],['Streak W / L',s.mw+' / '+s.ml]].map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('');
+const g={};for(const t of T){const k=t.setup||'No setup';(g[k]=g[k]||[]).push(t)}
+$('set').innerHTML='<tr><th>Setup<th>Trades<th>Win %<th>Net R</tr>'+Object.entries(g).map(([k,a])=>{const x=stats(a);return`<tr><td>${esc(k)}<td>${x.n}<td>${x.wr.toFixed(0)}<td>${f(x.net)}</tr>`}).join('');
+$('log').innerHTML='<tr><th>#<th>R<th>Setup<th></tr>'+T.map((t,i)=>`<tr><td>${i+1}<td style="color:var(--${t.r<0?'dn':'up'})">${f(t.r)}<td>${esc(t.setup)}<td><button data-del="${t.id}" aria-label="Delete trade ${i+1}">✕</button></tr>`).reverse().join('').replace(/^/,'')}
+document.addEventListener('click',e=>{const d=e.target.dataset;if(d.r)add(+d.r);if(d.del)del(+d.del)});
+$('undo').onclick=()=>{if(T.length){del(T[T.length-1].id);say('Last trade removed')}};
+$('exp').onclick=()=>{$('box').value=JSON.stringify(T);$('box').select();navigator.clipboard?.writeText($('box').value).then(()=>say('Backup copied'),()=>say('Copy the text from the box.'))};
+$('imp').onclick=async()=>{try{const a=JSON.parse($('box').value).filter(t=>isFinite(t.id)&&isFinite(t.r)).map(t=>({id:+t.id,r:+t.r,setup:t.setup||''}));for(const t of a)await tx('readwrite',s=>s.put(t));const m=new Map([...T,...a].map(t=>[t.id,t]));T=[...m.values()].sort((a,b)=>a.id-b.id);draw();say('Restored '+a.length+' trades')}catch(e){say('That backup text could not be read.')}};
+function start(){draw()}
+try{const o=indexedDB.open('backtest-journal',1);o.onupgradeneeded=()=>o.result.createObjectStore('t',{keyPath:'id'});o.onsuccess=async()=>{db=o.result;T=[...(await tx('readonly',s=>s.getAll())),...T];draw()};o.onerror=()=>say('Storage is blocked. Trades will be lost on close.')}catch(e){say('Storage is blocked. Trades will be lost on close.')}
+start();
+</script></body></html>
