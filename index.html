@@ -34,6 +34,8 @@ textarea{width:100%;height:70px;background:var(--card);color:var(--ink);border:1
 <h2>Metrics</h2><div class="m" id="met"></div>
 <h2>By setup</h2><div class="x"><table id="set"></table></div>
 <h2>Trades</h2><div class="x"><table id="log"></table></div>
+<h2>Export and reset</h2>
+<div class="g"><button id="csv">Export CSV</button><button id="clr">Clear all trades</button></div>
 <h2>Backup</h2>
 <div class="g"><button id="exp">Copy backup</button><button id="imp">Restore from box</button></div>
 <textarea id="box" aria-label="Backup text" placeholder="Backup text appears here. Paste it here to restore."></textarea>
@@ -59,6 +61,13 @@ document.addEventListener('click',e=>{const d=e.target.dataset;if(d.r)add(+d.r);
 $('undo').onclick=()=>{if(T.length){del(T[T.length-1].id);say('Last trade removed')}};
 $('exp').onclick=()=>{$('box').value=JSON.stringify(T);$('box').select();navigator.clipboard?.writeText($('box').value).then(()=>say('Backup copied'),()=>say('Copy the text from the box.'))};
 $('imp').onclick=async()=>{try{const a=JSON.parse($('box').value).filter(t=>isFinite(t.id)&&isFinite(t.r)).map(t=>({id:+t.id,r:+t.r,setup:t.setup||''}));for(const t of a)await tx('readwrite',s=>s.put(t));const m=new Map([...T,...a].map(t=>[t.id,t]));T=[...m.values()].sort((a,b)=>a.id-b.id);draw();say('Restored '+a.length+' trades')}catch(e){say('That backup text could not be read.')}};
+$('csv').onclick=()=>{if(!T.length)return say('No trades to export.');
+const cell=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+const rows=['Trade,Setup,R',...T.map((t,i)=>[i+1,cell(t.setup),t.r].join(','))];
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv'}));a.download='backtest-trades.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+let armed=0;
+$('clr').onclick=()=>{const b=$('clr');if(!armed){b.textContent='Tap again to delete all';b.style.color='var(--dn)';armed=setTimeout(()=>{armed=0;b.textContent='Clear all trades';b.style.color=''},4000);return}
+clearTimeout(armed);armed=0;b.textContent='Clear all trades';b.style.color='';T=[];tx('readwrite',o=>o.clear()).then(()=>say('All trades deleted'),fail);draw()};
 function start(){draw()}
 try{const o=indexedDB.open('backtest-journal',1);o.onupgradeneeded=()=>o.result.createObjectStore('t',{keyPath:'id'});o.onsuccess=async()=>{db=o.result;T=[...(await tx('readonly',s=>s.getAll())),...T];draw()};o.onerror=()=>say('Storage is blocked. Trades will be lost on close.')}catch(e){say('Storage is blocked. Trades will be lost on close.')}
 start();
